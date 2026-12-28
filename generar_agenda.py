@@ -260,6 +260,13 @@ def main():
 
     desti, any_, mes = genera_html(events)
 
+    # Llista de tallers per a la web. Si falla, l'agenda es publica igualment.
+    try:
+        import tallers
+        print(f"Tallers per a la web: {tallers.desa(bruts)}\n")
+    except Exception as e:
+        print(f"   !! no s'ha pogut fer la llista de tallers ({type(e).__name__}: {e})\n")
+
     mesos_coberts = sorted({e["date"][:7] for e in events})
     print("Fet!")
     print(f"   Fitxer generat: {os.path.abspath(desti)}")
