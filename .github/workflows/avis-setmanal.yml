@@ -1,0 +1,70 @@
+name: Avís setmanal
+
+on:
+  # GitHub engega això amb hores de retard. Per això hi ha diverses hores, i és
+  # avis_programat.py qui espera l'hora bona i evita que s'enviï dues vegades.
+  # Les hores d'enviament (18:30 i 9:30) es canvien allà, no aquí.
+  schedule:
+    - cron: "7 6,8,10,12,14 * * 0"
+    - cron: "7 20,22 * * 0"
+    - cron: "7 0,2,4,6 * * 1"
+
+  # Per fer-ho a mà des de la pestanya "Actions"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Què ha de fer"
+        type: choice
+        options: [mostra, previ, publica]
+        default: mostra
+      des_de:
+        description: "Primer dia (AAAA-MM-DD). Buit: la setmana que toca"
+        default: ""
+      dies:
+        description: "Quants dies"
+        default: "7"
+
+# Per apuntar què s'ha enviat (.github/avisos-enviats.txt)
+permissions:
+  contents: write
+
+# Les programades van d'una en una; les que es fan a mà no han d'esperar
+concurrency:
+  group: "avis-${{ github.event_name }}"
+  cancel-in-progress: false
+
+jobs:
+  avis:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
+      GOOGLE_CALENDAR_ID: ${{ secrets.GOOGLE_CALENDAR_ID }}
+      TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+      TELEGRAM_EQUIP: ${{ secrets.TELEGRAM_EQUIP }}
+      TELEGRAM_CANAL: ${{ secrets.TELEGRAM_CANAL }}
+      MODE: ${{ inputs.mode }}
+      DES_DE: ${{ inputs.des_de }}
+      DIES: ${{ inputs.dies || '7' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main          # el codi i el registre d'ara, no els de quan es va programar
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - run: pip install -r requirements.txt
+
+      - name: Avís programat
+        if: github.event_name == 'schedule'
+        run: python avis_programat.py
+
+      - name: Avís a mà
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          python avis_setmanal.py --mode "$MODE" --des-de "$DES_DE" --dies "$DIES"
+          if [ "$MODE" = "publica" ] && [ -z "$DES_DE" ]; then
+            python avis_programat.py --fet publica
+          fi
