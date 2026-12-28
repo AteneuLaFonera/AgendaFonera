@@ -6,7 +6,7 @@ l'envia a Telegram amb els cartells. No fa servir cap servei de pagament.
 
 Ús:
     python avis_setmanal.py                      -> només ho mostra, no envia res
-    python avis_setmanal.py --mode previ         -> al grup de l'equip, per revisar-ho
+    python avis_setmanal.py --mode previ         -> a qui l'ha de revisar (un xat o un grup)
     python avis_setmanal.py --mode publica       -> al canal públic
     ... --des-de 2026-12-22 --dies 10            -> un altre període (festes, etc.)
 
@@ -303,16 +303,17 @@ def crida(metode, dades, fitxers=None):
         raise SystemExit(f"Telegram ha rebutjat «{metode}»: {resposta.get('description')}")
 
 
-def envia_text(xat, text, format_html=True):
-    """Envia un text; si passa del límit, el parteix entre activitats."""
+def envia_text(xat, text, format_html=True, per_copiar=False):
+    """Envia un text; si passa del límit, el parteix entre activitats. Amb per_copiar surt dins un requadre que es copia amb un toc."""
     tros = ""
     for par in text.split("\n\n") + [None]:
         if par is not None and len(tros) + len(par) + 2 <= MAX_TEXT:
             tros = f"{tros}\n\n{par}" if tros else par
             continue
         if tros:
-            dades = {"chat_id": xat, "text": tros, "link_preview_options": json.dumps({"is_disabled": True})}
-            if format_html:
+            cos = f"<pre>{html.escape(tros, quote=False)}</pre>" if per_copiar else tros
+            dades = {"chat_id": xat, "text": cos, "link_preview_options": json.dumps({"is_disabled": True})}
+            if format_html or per_copiar:
                 dades["parse_mode"] = "HTML"
             crida("sendMessage", dades)
         tros = par or ""
@@ -347,10 +348,10 @@ def envia_fotos(xat, camins, peu=""):
 def envia_avis(xat, text, camins):
     visible = html.unescape(re.sub(r"</?b>", "", text))
     if camins and len(visible.encode("utf-16-le")) // 2 <= MAX_PEU:
-        envia_fotos(xat, camins, text)       # un sol missatge: cartells amb el text davall
-    else:
-        envia_text(xat, text)
+        envia_fotos(xat, camins, text)       # un sol missatge: cartells a dalt i el text davall
+    else:                                    # el text no hi cap: primer els cartells i després el text
         envia_fotos(xat, camins)
+        envia_text(xat, text)
 
 
 # ---------------------------------------------------------------------------
@@ -400,14 +401,15 @@ def main():
         if not tg:
             envia_text(xat, "La setmana que ve no hi ha res a l'agenda, i no s'enviarà cap avís al canal.", False)
             return
-        nota = ("Això és el que sortirà al canal. Si hi ha res malament, corregiu-ho al calendari abans de l'hora "
-                "de publicar. El missatge següent és per copiar-lo a WhatsApp, i els cartells són aquí davall.")
+        nota = ("Esborrany de l'avís. El missatge següent és tal com sortirà al canal. Si hi ha res malament, "
+                "corregeix-ho al calendari abans de l'hora de publicar. Al final hi ha el text per copiar a WhatsApp: "
+                "allà, el que va entre asteriscs surt en negreta.")
         if revisa:
             nota += "\n\nPer revisar:\n" + "\n".join(f"- {x}" for x in revisa)
         envia_text(xat, nota, False)
-        envia_text(xat, wa, False)
-        envia_fotos(xat, fotos)
-        print("\nEnviat al grup de l'equip.")
+        envia_avis(xat, tg, fotos)
+        envia_text(xat, wa, per_copiar=True)
+        print("\nEsborrany enviat.")
 
 
 if __name__ == "__main__":
